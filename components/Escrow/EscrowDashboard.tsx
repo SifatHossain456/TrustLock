@@ -155,6 +155,13 @@ export default function EscrowDashboard({ address }: Props) {
         ))}
       </div>
 
+      {/* Role loading state */}
+      {isConnected && !buyer && (
+        <div style={{ background: '#0c0c22', border: '1px solid #1a1a3e', borderRadius: 8, padding: '10px 14px', marginBottom: 20, fontSize: 13, color: '#64748b' }}>
+          Loading contract data…
+        </div>
+      )}
+
       {/* Your role badge */}
       {myRole && (
         <div style={{
