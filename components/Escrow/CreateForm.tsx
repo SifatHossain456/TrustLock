@@ -1,0 +1,136 @@
+'use client';
+import { useState } from 'react';
+import { useDeployContract, useWaitForTransactionReceipt, useAccount } from 'wagmi';
+import { useConnectModal } from '@rainbow-me/rainbowkit';
+import { parseEther } from 'viem';
+import { useRouter } from 'next/navigation';
+import { ESCROW_ABI, ESCROW_BYTECODE } from '@/lib/contracts/Escrow';
+
+const ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
+
+export default function CreateForm() {
+  const { isConnected, address: userAddr } = useAccount();
+  const { openConnectModal } = useConnectModal();
+  const { deployContract, data: deployHash, isPending, error } = useDeployContract();
+  const { isSuccess, data: receipt } = useWaitForTransactionReceipt({ hash: deployHash });
+  const router = useRouter();
+
+  const [seller,  setSeller]  = useState('');
+  const [arbiter, setArbiter] = useState('');
+  const [amount,  setAmount]  = useState('');
+  const [errs,    setErrs]    = useState<Record<string, string>>({});
+
+  function validate(): boolean {
+    const e: Record<string, string> = {};
+    if (!ADDR_RE.test(seller))  e.seller  = 'Invalid address';
+    else if (seller.toLowerCase()  === userAddr?.toLowerCase()) e.seller  = 'Cannot be your own address';
+    if (!ADDR_RE.test(arbiter)) e.arbiter = 'Invalid address';
+    else if (arbiter.toLowerCase() === userAddr?.toLowerCase()) e.arbiter = 'Cannot be your own address';
+    else if (arbiter.toLowerCase() === seller.toLowerCase())    e.arbiter = 'Arbiter cannot be the seller';
+    const n = parseFloat(amount);
+    if (isNaN(n) || n <= 0)     e.amount  = 'Enter a positive ETH amount';
+    setErrs(e);
+    return Object.keys(e).length === 0;
+  }
+
+  function handleCreate() {
+    if (!isConnected) { openConnectModal?.(); return; }
+    if (ESCROW_BYTECODE === '0x') { alert('Bytecode missing — run `npm run compile`'); return; }
+    if (!validate()) return;
+    deployContract({
+      abi: ESCROW_ABI,
+      bytecode: ESCROW_BYTECODE,
+      args: [seller as `0x${string}`, arbiter as `0x${string}`],
+      value: parseEther(amount),
+    });
+  }
+
+  if (isSuccess && receipt?.contractAddress) {
+    setTimeout(() => router.push(`/escrow/${receipt.contractAddress}`), 1500);
+    return (
+      <div style={{ textAlign: 'center', padding: 32 }}>
+        <div style={{ fontSize: 48, marginBottom: 12 }}>🔒</div>
+        <div style={{ fontSize: 20, fontWeight: 700, color: '#4ade80', marginBottom: 6 }}>Escrow Created!</div>
+        <div style={{ fontFamily: 'monospace', fontSize: 13, color: '#818cf8' }}>{receipt.contractAddress}</div>
+        <div style={{ color: '#64748b', fontSize: 13, marginTop: 8 }}>Opening dashboard…</div>
+      </div>
+    );
+  }
+
+  const fields = [
+    { key: 'seller',  label: "Seller's Address", value: seller,  set: setSeller,  placeholder: '0x... who will receive payment', desc: 'The person delivering goods or services.' },
+    { key: 'arbiter', label: "Arbiter's Address", value: arbiter, set: setArbiter, placeholder: '0x... trusted third party',       desc: 'Resolves disputes. Must be a neutral party.' },
+  ];
+
+  return (
+    <div>
+      {fields.map(f => (
+        <div key={f.key} style={{ marginBottom: 16 }}>
+          <label style={{ fontSize: 12, color: '#94a3b8', display: 'block', marginBottom: 5 }}>{f.label} *</label>
+          <input
+            value={f.value}
+            onChange={e => { f.set(e.target.value); setErrs(p => ({ ...p, [f.key]: '' })); }}
+            placeholder={f.placeholder}
+            style={{ borderColor: errs[f.key] ? '#f87171' : undefined }}
+          />
+          {errs[f.key]
+            ? <div style={{ color: '#f87171', fontSize: 12, marginTop: 4 }}>{errs[f.key]}</div>
+            : <div style={{ color: '#64748b', fontSize: 11, marginTop: 4 }}>{f.desc}</div>
+          }
+        </div>
+      ))}
+
+      <div style={{ marginBottom: 24 }}>
+        <label style={{ fontSize: 12, color: '#94a3b8', display: 'block', marginBottom: 5 }}>Amount to Lock (ETH) *</label>
+        <input
+          value={amount}
+          onChange={e => { setAmount(e.target.value); setErrs(p => ({ ...p, amount: '' })); }}
+          placeholder="0.05"
+          type="number"
+          min="0"
+          step="any"
+          style={{ borderColor: errs.amount ? '#f87171' : undefined }}
+        />
+        {errs.amount
+          ? <div style={{ color: '#f87171', fontSize: 12, marginTop: 4 }}>{errs.amount}</div>
+          : <div style={{ color: '#64748b', fontSize: 11, marginTop: 4 }}>
+              This ETH will be locked until you confirm delivery or a dispute is resolved.
+            </div>
+        }
+      </div>
+
+      {error && (
+        <div style={{
+          background: '#1a0a0a', border: '1px solid #7f1d1d',
+          borderRadius: 8, padding: '10px 14px', marginBottom: 14,
+          color: '#f87171', fontSize: 13,
+        }}>
+          {error.message.slice(0, 140)}
+        </div>
+      )}
+
+      <button
+        onClick={handleCreate}
+        disabled={isPending}
+        style={{
+          width: '100%', padding: '14px 0',
+          background: isPending ? '#1e1e4a' : 'linear-gradient(135deg, #6366f1, #818cf8)',
+          color: 'white', fontSize: 15, fontWeight: 700, borderRadius: 10,
+        }}
+      >
+        {!isConnected ? 'Connect Wallet to Create' : isPending ? 'Confirm in Wallet…' : '🔒 Create Escrow & Lock ETH'}
+      </button>
+
+      {/* How it works */}
+      <div style={{ marginTop: 20, padding: 14, background: '#09091e', borderRadius: 8 }}>
+        <div style={{ fontSize: 11, color: '#64748b', lineHeight: 1.8 }}>
+          <strong style={{ color: '#94a3b8' }}>How it works:</strong><br />
+          1. You lock ETH in a smart contract<br />
+          2. Seller delivers goods or service off-chain<br />
+          3. You confirm delivery → seller gets paid instantly<br />
+          4. Unhappy? Open a dispute → arbiter decides
+        </div>
+      </div>
+    </div>
+  );
+}
