@@ -1,6 +1,8 @@
 'use client';
+'use client';
 import { useEffect } from 'react';
 import { useReadContract, useWriteContract, useWaitForTransactionReceipt, useAccount } from 'wagmi';
+import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { formatEther } from 'viem';
 import { ESCROW_ABI } from '@/lib/contracts/Escrow';
 
@@ -12,6 +14,7 @@ const STATE_ICONS  = ['⏳', '⚠️', '✅', '↩️'];
 
 export default function EscrowDashboard({ address }: Props) {
   const { address: userAddr, isConnected } = useAccount();
+  const { openConnectModal } = useConnectModal();
 
   const { data: buyer,     refetch: r1 } = useReadContract({ address, abi: ESCROW_ABI, functionName: 'buyer' });
   const { data: seller,    refetch: r2 } = useReadContract({ address, abi: ESCROW_ABI, functionName: 'seller' });
@@ -157,6 +160,18 @@ export default function EscrowDashboard({ address }: Props) {
       )}
 
       {/* Actions */}
+      {!isConnected && state >= 0 && state < 2 && (
+        <div style={{ textAlign: 'center', padding: 20, marginBottom: 10 }}>
+          <div style={{ fontSize: 13, color: '#94a3b8', marginBottom: 12 }}>Connect your wallet to take action on this escrow.</div>
+          <button
+            onClick={() => openConnectModal?.()}
+            style={{ background: 'linear-gradient(135deg, #6366f1, #818cf8)', color: 'white', padding: '11px 28px', fontSize: 14, fontWeight: 700, borderRadius: 10 }}
+          >
+            Connect Wallet
+          </button>
+        </div>
+      )}
+
       {error && (
         <div style={{
           background: '#1a0a0a', border: '1px solid #7f1d1d',
