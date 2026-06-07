@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useDeployContract, useWaitForTransactionReceipt, useAccount } from 'wagmi';
 import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { parseEther } from 'viem';
@@ -45,14 +45,26 @@ export default function CreateForm() {
     });
   }
 
+  useEffect(() => {
+    if (isSuccess && receipt?.contractAddress) {
+      const t = setTimeout(() => router.push(`/escrow/${receipt.contractAddress}`), 1500);
+      return () => clearTimeout(t);
+    }
+  }, [isSuccess, receipt]);
+
   if (isSuccess && receipt?.contractAddress) {
-    setTimeout(() => router.push(`/escrow/${receipt.contractAddress}`), 1500);
     return (
       <div style={{ textAlign: 'center', padding: 32 }}>
         <div style={{ fontSize: 48, marginBottom: 12 }}>🔒</div>
         <div style={{ fontSize: 20, fontWeight: 700, color: '#4ade80', marginBottom: 6 }}>Escrow Created!</div>
-        <div style={{ fontFamily: 'monospace', fontSize: 13, color: '#818cf8' }}>{receipt.contractAddress}</div>
-        <div style={{ color: '#64748b', fontSize: 13, marginTop: 8 }}>Opening dashboard…</div>
+        <div style={{ fontFamily: 'monospace', fontSize: 13, color: '#818cf8', wordBreak: 'break-all', marginBottom: 10 }}>{receipt.contractAddress}</div>
+        <button
+          onClick={() => navigator.clipboard.writeText(receipt.contractAddress!)}
+          style={{ background: '#1a1a3e', color: '#818cf8', padding: '7px 16px', fontSize: 12, borderRadius: 6, marginBottom: 8 }}
+        >
+          Copy Address
+        </button>
+        <div style={{ color: '#64748b', fontSize: 13 }}>Opening dashboard…</div>
       </div>
     );
   }
