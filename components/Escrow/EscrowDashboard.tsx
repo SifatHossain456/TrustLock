@@ -54,8 +54,16 @@ export default function EscrowDashboard({ address }: Props) {
         <div style={{ fontSize: 11, color: '#64748b', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 1 }}>
           Escrow Contract
         </div>
-        <div style={{ fontFamily: 'monospace', fontSize: 13, color: '#818cf8', wordBreak: 'break-all' }}>
-          {address}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ fontFamily: 'monospace', fontSize: 13, color: '#818cf8', wordBreak: 'break-all', flex: 1 }}>
+            {address}
+          </div>
+          <button
+            onClick={() => navigator.clipboard.writeText(address)}
+            style={{ flexShrink: 0, padding: '4px 10px', background: '#1a1a3e', color: '#818cf8', fontSize: 11, borderRadius: 6 }}
+          >
+            Copy
+          </button>
         </div>
       </div>
 
