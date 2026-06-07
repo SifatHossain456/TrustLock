@@ -11,7 +11,7 @@ const STATE_COLORS = ['#6366f1', '#fbbf24', '#4ade80', '#94a3b8'];
 const STATE_ICONS  = ['⏳', '⚠️', '✅', '↩️'];
 
 export default function EscrowDashboard({ address }: Props) {
-  const { address: userAddr } = useAccount();
+  const { address: userAddr, isConnected } = useAccount();
 
   const { data: buyer,     refetch: r1 } = useReadContract({ address, abi: ESCROW_ABI, functionName: 'buyer' });
   const { data: seller,    refetch: r2 } = useReadContract({ address, abi: ESCROW_ABI, functionName: 'seller' });
@@ -29,9 +29,9 @@ export default function EscrowDashboard({ address }: Props) {
     if (txDone) { r1(); r2(); r3(); r4(); r5(); }
   }, [txDone]);
 
-  const isBuyer   = userAddr?.toLowerCase() === buyer?.toLowerCase();
-  const isSeller  = userAddr?.toLowerCase() === seller?.toLowerCase();
-  const isArbiter = userAddr?.toLowerCase() === arbiter?.toLowerCase();
+  const isBuyer   = !!userAddr && userAddr.toLowerCase() === (buyer   as string | undefined)?.toLowerCase();
+  const isSeller  = !!userAddr && userAddr.toLowerCase() === (seller  as string | undefined)?.toLowerCase();
+  const isArbiter = !!userAddr && userAddr.toLowerCase() === (arbiter as string | undefined)?.toLowerCase();
 
   const myRole = isBuyer ? 'Buyer' : isSeller ? 'Seller' : isArbiter ? 'Arbiter' : null;
 
