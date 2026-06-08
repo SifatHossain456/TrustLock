@@ -8,6 +8,7 @@ contract Escrow {
     address public immutable seller;
     address public immutable arbiter;
     uint256 public immutable amount;
+    uint256 public immutable deadline;
     State   public state;
     uint256 public createdAt;
 
@@ -16,25 +17,28 @@ contract Escrow {
     event DisputeOpened(address indexed buyer);
     event DisputeResolved(bool releasedToSeller);
     event Refunded(address indexed to);
+    event DeadlineClaimed(address indexed seller, uint256 amount);
 
     modifier onlyBuyer()   { require(msg.sender == buyer,   "Not buyer");   _; }
     modifier onlyArbiter() { require(msg.sender == arbiter, "Not arbiter"); _; }
     modifier inState(State expected) { require(state == expected, "Wrong state"); _; }
 
-    constructor(address _seller, address _arbiter) payable {
+    constructor(address _seller, address _arbiter, uint256 _durationDays) payable {
         require(msg.value > 0,          "Must deposit ETH");
         require(_seller  != address(0), "Invalid seller");
         require(_arbiter != address(0), "Invalid arbiter");
         require(_seller  != msg.sender, "Buyer cannot be seller");
         require(_arbiter != msg.sender, "Buyer cannot be arbiter");
         require(_seller  != _arbiter,   "Seller cannot be arbiter");
+        require(_durationDays >= 1 && _durationDays <= 365, "Duration must be 1-365 days");
 
-        buyer    = msg.sender;
-        seller   = _seller;
-        arbiter  = _arbiter;
-        amount   = msg.value;
+        buyer     = msg.sender;
+        seller    = _seller;
+        arbiter   = _arbiter;
+        amount    = msg.value;
         createdAt = block.timestamp;
-        state    = State.AWAITING;
+        deadline  = block.timestamp + _durationDays * 1 days;
+        state     = State.AWAITING;
 
         emit FundsDeposited(msg.sender, msg.value);
     }
@@ -73,6 +77,16 @@ contract Escrow {
         state = State.REFUNDED;
         emit Refunded(buyer);
         (bool ok,) = payable(buyer).call{value: amount}("");
+        require(ok, "Transfer failed");
+    }
+
+    /// @notice Seller can claim funds if buyer hasn't acted by the deadline
+    function claimAfterDeadline() external inState(State.AWAITING) {
+        require(msg.sender == seller, "Not seller");
+        require(block.timestamp > deadline, "Deadline not reached");
+        state = State.COMPLETE;
+        emit DeadlineClaimed(seller, amount);
+        (bool ok,) = payable(seller).call{value: amount}("");
         require(ok, "Transfer failed");
     }
 }

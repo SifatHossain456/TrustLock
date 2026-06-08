@@ -1,5 +1,4 @@
 'use client';
-'use client';
 import { useEffect } from 'react';
 import { useReadContract, useWriteContract, useWaitForTransactionReceipt, useAccount } from 'wagmi';
 import { useConnectModal } from '@rainbow-me/rainbowkit';
@@ -12,6 +11,41 @@ const STATE_LABELS = ['Awaiting Delivery', 'Disputed', 'Complete', 'Refunded'];
 const STATE_COLORS = ['#6366f1', '#fbbf24', '#4ade80', '#94a3b8'];
 const STATE_ICONS  = ['⏳', '⚠️', '✅', '↩️'];
 
+function DeadlineBanner({ deadline, state }: { deadline: bigint; state: number }) {
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const expired = now > deadline;
+  const deadlineDate = new Date(Number(deadline) * 1000);
+  const diffMs = Number(deadline) * 1000 - Date.now();
+  const diffDays = Math.ceil(diffMs / 86400000);
+
+  if (state >= 2) return null;
+
+  return (
+    <div style={{
+      background: expired ? '#1a0a0a' : '#0c0c22',
+      border: `1px solid ${expired ? '#7f1d1d' : '#2a2a5a'}`,
+      borderRadius: 8, padding: '10px 16px', marginBottom: 20,
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8,
+    }}>
+      <div>
+        <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2, textTransform: 'uppercase', letterSpacing: 1 }}>
+          Buyer Deadline
+        </div>
+        <div style={{ fontSize: 13, color: expired ? '#f87171' : '#e2e8f0', fontWeight: 600 }}>
+          {deadlineDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+        </div>
+      </div>
+      <div style={{
+        fontSize: 12, fontWeight: 700, padding: '4px 12px', borderRadius: 20,
+        background: expired ? '#7f1d1d33' : diffDays <= 3 ? '#78350f33' : '#1a1a4a',
+        color: expired ? '#f87171' : diffDays <= 3 ? '#fbbf24' : '#818cf8',
+      }}>
+        {expired ? 'EXPIRED' : diffDays === 1 ? 'Due tomorrow' : `${diffDays} days left`}
+      </div>
+    </div>
+  );
+}
+
 export default function EscrowDashboard({ address }: Props) {
   const { address: userAddr, isConnected } = useAccount();
   const { openConnectModal } = useConnectModal();
@@ -22,8 +56,11 @@ export default function EscrowDashboard({ address }: Props) {
   const { data: amount,    refetch: r4 } = useReadContract({ address, abi: ESCROW_ABI, functionName: 'amount' });
   const { data: stateRaw,  refetch: r5 } = useReadContract({ address, abi: ESCROW_ABI, functionName: 'state' });
   const { data: createdAt             }  = useReadContract({ address, abi: ESCROW_ABI, functionName: 'createdAt' });
+  const { data: deadline              }  = useReadContract({ address, abi: ESCROW_ABI, functionName: 'deadline' });
 
   const state = stateRaw !== undefined ? Number(stateRaw) : -1;
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const deadlineExpired = deadline !== undefined && now > (deadline as bigint);
 
   const { writeContract, data: txHash, isPending, error } = useWriteContract();
   const { isLoading: isConfirming, isSuccess: txDone } = useWaitForTransactionReceipt({ hash: txHash });
@@ -91,6 +128,11 @@ export default function EscrowDashboard({ address }: Props) {
             </div>
           )}
         </div>
+      )}
+
+      {/* Deadline banner */}
+      {deadline !== undefined && (
+        <DeadlineBanner deadline={deadline as bigint} state={state} />
       )}
 
       {/* State timeline */}
@@ -170,7 +212,10 @@ export default function EscrowDashboard({ address }: Props) {
           fontSize: 13, color: '#94a3b8',
         }}>
           You are the <strong style={{ color: '#818cf8' }}>{myRole}</strong> of this escrow.
-          {myRole === 'Seller' && ' Wait for the buyer to confirm delivery.'}
+          {myRole === 'Seller' && !deadlineExpired && ' Wait for the buyer to confirm delivery.'}
+          {myRole === 'Seller' && deadlineExpired && state === 0 && (
+            <span style={{ color: '#4ade80' }}> The deadline has passed — you can claim the funds below.</span>
+          )}
         </div>
       )}
 
@@ -226,6 +271,26 @@ export default function EscrowDashboard({ address }: Props) {
             </button>
             <div style={{ fontSize: 12, color: '#64748b', textAlign: 'center' }}>
               Disputing freezes funds and notifies the arbiter to investigate.
+            </div>
+          </>
+        )}
+
+        {/* Seller: deadline expired, still awaiting */}
+        {isSeller && state === 0 && deadlineExpired && (
+          <>
+            <button
+              onClick={() => write('claimAfterDeadline')}
+              disabled={isPending || isConfirming}
+              style={{
+                padding: '14px 0', fontSize: 15,
+                background: 'linear-gradient(135deg, #15803d, #16a34a)',
+                color: 'white', borderRadius: 10, fontWeight: 700,
+              }}
+            >
+              {isPending || isConfirming ? 'Processing…' : '⏰ Claim Funds — Deadline Passed'}
+            </button>
+            <div style={{ fontSize: 12, color: '#64748b', textAlign: 'center' }}>
+              The buyer did not confirm or dispute within the deadline.
             </div>
           </>
         )}
